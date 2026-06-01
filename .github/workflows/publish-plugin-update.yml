@@ -72,7 +72,7 @@ jobs:
 
       - name: Install upstream dependencies
         working-directory: workspace/haruneko
-        run: npm ci --ignore-scripts
+        run: npm install --ignore-scripts --package-lock=false --no-audit --no-fund
 
       - name: Build Mini plugin bundle
         working-directory: workspace/haruneko

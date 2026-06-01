@@ -34,7 +34,7 @@ Workflow sẽ:
 
 1. Clone upstream HaruNeko từ `manga-download/haruneko`.
 2. Overlay template build plugin của Moe Mini vào thư mục `mini/` tạm.
-3. Chạy `npm ci --ignore-scripts`.
+3. Chạy `npm install --ignore-scripts --package-lock=false --no-audit --no-fund`.
 4. Build `mini/plugins/current`.
 5. Zip plugin thành `moe-plugins-current.zip`.
 6. Tạo `moe-plugin-manifest.json` có `zipUrl`, `sha256`, commit nguồn.
@@ -113,7 +113,7 @@ Nếu muốn test local trong project này:
 cd plugin-update-publisher
 node scripts/prepare-mini-build.mjs --repo workspace/haruneko --source-repo manga-download/haruneko --source-ref master
 cd workspace/haruneko
-npm ci --ignore-scripts
+npm install --ignore-scripts --package-lock=false --no-audit --no-fund
 npm --prefix mini run build:plugins
 cd ..\..
 node scripts/package-plugin-update.mjs --plugin-root workspace/haruneko/mini/plugins/current --out-dir dist --base-url https://github.com/<owner>/moe-plugin-updates/releases/download/plugin-latest
