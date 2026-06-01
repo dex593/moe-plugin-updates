@@ -1,0 +1,15 @@
+﻿{
+  "name": "moe-plugin-update-publisher",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Build and publish Moe Downloader Mini plugin update bundles from upstream HaruNeko.",
+  "scripts": {
+    "prepare:mini": "node ./scripts/prepare-mini-build.mjs",
+    "package:update": "node ./scripts/package-plugin-update.mjs",
+    "check": "node --check ./scripts/prepare-mini-build.mjs && node --check ./scripts/package-plugin-update.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

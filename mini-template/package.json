@@ -1,0 +1,8 @@
+﻿{
+  "name": "moe-mini-plugin-build-template",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:plugins": "vite build --config vite.plugins.config.ts && node ./scripts/trim-plugin-output.mjs"
+  }
+}

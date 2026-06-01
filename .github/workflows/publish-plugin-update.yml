@@ -1,0 +1,123 @@
+﻿name: Publish Moe plugin update
+
+on:
+  workflow_dispatch:
+    inputs:
+      haruneko_ref:
+        description: 'Upstream HaruNeko branch/tag/ref to build'
+        required: false
+        default: 'master'
+      release_tag:
+        description: 'Release tag that keeps the update URL stable'
+        required: false
+        default: 'plugin-latest'
+  schedule:
+    - cron: '17 20 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: moe-plugin-update-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  HARUNEKO_REPOSITORY: manga-download/haruneko
+  DEFAULT_HARUNEKO_REF: master
+  DEFAULT_RELEASE_TAG: plugin-latest
+
+jobs:
+  publish:
+    name: Build and publish plugin update
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout publisher project
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve workflow inputs
+        shell: bash
+        run: |
+          HARUNEKO_REF="${{ github.event.inputs.haruneko_ref }}"
+          RELEASE_TAG="${{ github.event.inputs.release_tag }}"
+          if [ -z "$HARUNEKO_REF" ]; then HARUNEKO_REF="$DEFAULT_HARUNEKO_REF"; fi
+          if [ -z "$RELEASE_TAG" ]; then RELEASE_TAG="$DEFAULT_RELEASE_TAG"; fi
+          echo "HARUNEKO_REF=$HARUNEKO_REF" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "ASSET_BASE_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}" >> "$GITHUB_ENV"
+
+      - name: Prepare upstream HaruNeko with Mini plugin build template
+        run: >-
+          node scripts/prepare-mini-build.mjs
+          --repo workspace/haruneko
+          --source-repo "$HARUNEKO_REPOSITORY"
+          --source-ref "$HARUNEKO_REF"
+
+      - name: Capture source commit
+        id: source
+        shell: bash
+        working-directory: workspace/haruneko
+        run: |
+          COMMIT="$(git rev-parse --short HEAD)"
+          FULL_COMMIT="$(git rev-parse HEAD)"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "full_commit=$FULL_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_COMMIT=$COMMIT" >> "$GITHUB_ENV"
+
+      - name: Install upstream dependencies
+        working-directory: workspace/haruneko
+        run: npm ci --ignore-scripts
+
+      - name: Build Mini plugin bundle
+        working-directory: workspace/haruneko
+        run: npm --prefix mini run build:plugins
+
+      - name: Package update zip, manifest, and config
+        run: >-
+          node scripts/package-plugin-update.mjs
+          --plugin-root workspace/haruneko/mini/plugins/current
+          --source-repo-path workspace/haruneko
+          --source-commit "$SOURCE_COMMIT"
+          --version "$(date -u +%Y-%m-%d)-$SOURCE_COMMIT"
+          --out-dir dist
+          --base-url "$ASSET_BASE_URL"
+
+      - name: Verify update package
+        shell: bash
+        run: |
+          test -f dist/moe-plugins-current.zip
+          test -f dist/moe-plugin-manifest.json
+          test -f dist/update-config.json
+          unzip -l dist/moe-plugins-current.zip | grep 'current/web/src/engine/HakuNeko.js'
+          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('dist/moe-plugin-manifest.json','utf8')); if(!m.zipUrl || !/^[a-f0-9]{64}$/.test(m.sha256 || '')) process.exit(1); console.log(m);"
+
+      - name: Create or update GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" \
+              --title "Moe plugin update" \
+              --notes "Automated plugin update from HaruNeko ${{ steps.source.outputs.full_commit }}"
+          else
+            gh release create "$RELEASE_TAG" \
+              --title "Moe plugin update" \
+              --notes "Automated plugin update from HaruNeko ${{ steps.source.outputs.full_commit }}"
+          fi
+          gh release upload "$RELEASE_TAG" \
+            dist/moe-plugins-current.zip \
+            dist/moe-plugin-manifest.json \
+            dist/update-config.json \
+            --clobber
+
+      - name: Print app config URL
+        run: |
+          echo "Put this in Moe Downloader resources/plugins/update-config.json:"
+          cat dist/update-config.json
